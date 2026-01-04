@@ -1,0 +1,281 @@
+Time-Clamped Pincer Control on an Information-Geometric Belief Manifold
+A complete English theory document for your framework (with a non-oracle “red/blue” inversion layer).
+Abstract
+We present a unified framework for interactive diagnosis (or general target identification) that preserves the core information-geometric structure—Fisher–Rao geometry, I-projection onto a semantic exponential family, and the generalized Pythagorean theorem—while integrating (i) a four-way response channel ({\mathsf{Y},\mathsf{N},\mathsf{U},\mathsf{R}}), (ii) principled soft evidence via geometric averaging (cross-entropy pseudo-likelihood), (iii) tempered Bayesian updates with projection, and (iv) anti-redundancy and historical-negation potentials (RIRI and IHM).
+To address a critical failure mode observed in phase-0 experiments—“confidence sharpening toward the wrong region” due to myopic entropy/KL-step proxies—we introduce a non-oracle Time-Clamped Pincer (TCP) mechanism. TCP couples a forward one-step predictive update (red team) with a backward “goal-shape” potential defined over a distribution of plausible terminal hypotheses (blue team), yielding an action selection score that encourages directional convergence rather than blind uncertainty reduction. The result is a trainable and verifiable system suitable for contextual bandit training (e.g., DPO) and extensible to ICML-level experimental evaluations.
+1. Problem Setup and Notation
+1.1 Task space and embeddings
+Disease/task set: (\mathcal{T}), (|\mathcal{T}| = K).
+Each (T\in\mathcal{T}) has a pretrained semantic embedding (c(T)\in\mathbb{R}^d).
+Let (C\in\mathbb{R}^{K\times d}) denote the matrix with rows (c(T)^\top).
+1.2 Interaction protocol
+At turn (t=0,1,2,\dots):
+
+State: (x_t = (h_t, b_t)) where (h_t) is dialogue history and (b_t\in\Delta^{K-1}) is a belief over (\mathcal{T}).
+Agent proposes a question (q_t).
+Environment/judge returns an answer in the four-way alphabet
+[
+\mathcal{A} = {\mathsf{Y},\mathsf{N},\mathsf{U},\mathsf{R}}.
+]
+During training/simulation, the true target (T^*) is known; at inference it is unknown.
+2. Background: Semantic Exponential Family and Fisher Geometry (BG)
+2.1 Semantic exponential family manifold
+We define a log-linear family over (\mathcal{T}):
+[
+b_\eta(T)=\exp\big(\eta^\top c(T)-\psi(\eta)\big),\quad
+\psi(\eta)=\log\sum_{T'\in\mathcal{T}}\exp(\eta^\top c(T')).
+]
+The induced manifold is
+[
+\mathcal{S}c={b\eta:\eta\in\mathbb{R}^d}\subset \Delta^{K-1}.
+]
+2.2 Identifiability and minimal representation
+Let (r=\mathrm{rank}(C)). Let (U\in\mathbb{R}^{d\times r}) be an orthonormal basis for (\mathrm{Row}(C)). Define (\theta = U^\top \eta). Then (b_\eta) depends only on (\theta). Under a standard “no constant direction” condition (no nonzero (\theta) such that (CU\theta = \alpha \mathbf{1})), the map (\theta\mapsto b_\theta) is injective, ensuring strict convexity of projection objectives.
+
+2.3 Fisher–Rao metric on (\mathcal{S}_c)
+The Fisher information matrix is
+[
+G(\eta)=\nabla^2\psi(\eta)=\mathrm{Cov}{b\eta}[c(T)].
+]
+On the minimal subspace, (G(\eta)\succ 0) in the interior, defining the Fisher–Rao inner product
+[
+\langle u,v\rangle_{G(\eta)} = u^\top G(\eta)v.
+]
+3. Four-Way Response Channel and Soft Evidence (Ours)
+3.1 Four-way channel model
+A question (q) induces a response distribution conditioned on (T):
+[
+Q_q(a\mid T)\equiv Q(a\mid T,q),\quad a\in\mathcal{A}.
+]
+We assume a numerical lower bound (implemented via smoothing):
+[
+Q_q(a\mid T)\ge \epsilon_Q>0\quad \forall (T,q,a).
+]
+This prevents (\log Q) from diverging and ensures interior beliefs for stable geometry and projection.
+3.2 Soft labels and geometric-mean pseudo-likelihood
+Instead of a hard answer, the judge may output a soft label (\hat\pi_t\in\Delta^{|\mathcal{A}|-1}). Define the soft evidence factor:
+[
+L_t(T)=\exp\Big(\sum_{a\in\mathcal{A}}\hat\pi_t(a)\log Q_{q_t}(a\mid T)\Big)
+=\prod_{a\in\mathcal{A}} Q_{q_t}(a\mid T)^{\hat\pi_t(a)}.
+]
+This is equivalent to minimizing (D_{\mathrm{KL}}(\hat\pi_t|Q_{q_t}(\cdot\mid T))) (a proper scoring-rule / cross-entropy principle), hence is not an ad-hoc mixture.
+3.3 Tempered Bayesian update
+Given belief (b_{t-1}) and evidence (L_t), define the unconstrained update:
+[
+\bar b_t(T)\propto b_{t-1}(T),L_t(T)^{\omega_t},\quad \omega_t\ge 0.
+]
+(\omega_t) is a tempering parameter (power posterior) controlling evidence strength and enabling coupling with redundancy penalties.
+4. I-Projection, Moment Matching, and Pythagorean Decomposition (BG)
+4.1 I-projection onto (\mathcal{S}_c)
+We project (\bar b_t) back to the exponential family:
+[
+b_t=\arg\min_{b\in\mathcal{S}c} D{\mathrm{KL}}(\bar b_t|b).
+]
+In minimal coordinates, the solution exists, is unique, and satisfies the moment matching condition:
+[
+\mathbb{E}{b_t}[c(T)] = \mathbb{E}{\bar b_t}[c(T)].
+]
+4.2 Generalized Pythagorean theorem
+Let (b_t) be the I-projection of (\bar b_t) onto (\mathcal{S}c). Then for any (b\in\mathcal{S}c):
+[
+D{\mathrm{KL}}(\bar b_t|b)=D{\mathrm{KL}}(\bar b_t|b_t)+D_{\mathrm{KL}}(b_t|b).
+]
+This provides the canonical geometric decomposition used for analysis.
+5. Training-Only Oracle Potential and Progress Credit (Ours)
+During training (when (T^) is known), define a smoothed target:
+[
+p^\varepsilon_{T^}=(1-\varepsilon)\delta_{T^}+\varepsilon u.
+]
+Define the potential:
+[
+\Phi(\eta)=D_{\mathrm{KL}}(p^\varepsilon_{T^}|b_\eta)\approx -\log b_\eta(T^)+\text{const}.
+]
+Per-step progress (training oracle credit):
+[
+r^{\mathrm{prog}}t=\Phi(\eta_t)-\Phi(\eta{t+1}),
+]
+which telescopes exactly:
+[
+\sum_{t=0}^{n-1} r^{\mathrm{prog}}_t=\Phi(\eta_0)-\Phi(\eta_n).
+]
+Important: this term is not deployable at inference because it depends on (T^). It is used for training diagnostics, upper-bound comparisons, or hindsight credit learning.
+6. Anti-Redundancy and Historical Negation Potentials (Ours)
+6.1 Fisher-RIRI redundancy measure
+Let (v_t=\eta_{t+1}-\eta_t). Define
+[
+\mathrm{RIRI}t=
+\frac{\langle v{t-1},v_t\rangle_{G(\eta_{t-1})}}
+{|v_{t-1}|{G(\eta{t-1})},|v_t|{G(\eta{t-1})}}.
+]
+Small-step KL admits the Fisher quadratic approximation:
+[
+D_{\mathrm{KL}}(b_{\eta+v}|b_\eta)\approx \tfrac12|v|_{G(\eta)}^2,
+]
+so RIRI measures overlap of information directions in a consistent local inner product space.
+Critical fix (recommended): only penalize positive redundancy. Negative correlations should not amplify reward. Use a gated factor such as:
+[
+g_{\text{RIRI}}=\exp\big(-\beta \max(\mathrm{RIRI}_t,0)\big)
+\quad\text{or}\quad
+1-\max(\mathrm{RIRI}_t,0).
+]
+6.2 IHM historical negation potential
+Let (V_t:\mathcal{T}\to\mathbb{R}_{\ge0}) be a learned/constructed “negation potential field” summarizing historically rejected regions. Define
+[
+\mathrm{IHM}t(b)=\mathbb{E}{T\sim b}[V_t(T)].
+]
+IHM can enter as reward gating, temperature scheduling, or a regularizer.
+7. Motivation for the New Inversion Layer: The “Wrong Sharpening” Failure Mode
+Phase-0 results can exhibit:
+
+entropy decreases (belief sharpens),
+yet belief mass shifts away from (T^*),
+and “geometric score” correlates weakly or negatively with oracle progress.
+This indicates that the deployed score is effectively rewarding posterior movement / entropy reduction rather than directional convergence toward the correct hypothesis. In response, we require an action score that (i) remains non-oracle at inference, yet (ii) incorporates directional constraints related to plausible terminal outcomes.
+8. The Time-Clamped Pincer (TCP): A Non-Oracle Red/Blue Mechanism
+TCP introduces a time-symmetric control-as-inference inspired coupling:
+
+Red team (forward): predicts one-step belief updates under candidate questions.
+Blue team (backward): defines a backward potential from a distribution of plausible terminal hypotheses, not from the true terminal (T^*).
+8.1 Blue team uses plausible goal distribution, not oracle truth
+From the current belief (b_t), define a set of plausible terminal hypotheses:
+[
+\mathcal{H}_t=\text{Top-}M{b_t},\qquad
+w_t(G)\propto b_t(G)\ \text{for}\ G\in\mathcal{H}_t.
+]
+For each (G\in\mathcal{H}_t), define a goal shape (smoothed vertex) and project it onto (\mathcal{S}_c):
+[
+p^\varepsilon_G=(1-\varepsilon)\delta_G+\varepsilon u,\qquad
+b^{goal}G=\Pi^I{\mathcal{S}c}(p^\varepsilon_G)=b{\eta^{goal}_G}.
+]
+8.2 Meeting point (time clamp) on the manifold
+Define a “meeting point” between the current belief and the goal belief using an e-geodesic interpolation in natural parameters:
+[
+\eta^{meet}_t(G)=(1-\alpha)\eta_t+\alpha \eta^{goal}_G,\quad \alpha\in(0,1),
+]
+[
+b^{meet}t(G)=b{\eta^{meet}_t(G)}.
+]
+This is not the terminal; it is a near-future constraint point.
+8.3 Red team: predicted one-step update for a candidate question (q)
+Compute the predictive distribution over answers:
+[
+p(a\mid q,b_t)=\sum_T b_t(T)Q_q(a\mid T).
+]
+For each (a), compute the projected posterior:
+[
+b_{t+1}^{(q,a)}=\Pi^I_{\mathcal{S}_c}!\left(b_t(\cdot),Q_q(a\mid \cdot)^{\omega_t}\right).
+]
+8.4 TCP score (non-oracle)
+Define the TCP action score:
+[
+S_{\text{TCP}}(q)=
+-\mathbb{E}{a\sim p(\cdot\mid q,b_t)};
+\mathbb{E}{G\sim w_t};
+D_{\mathrm{KL}}!\left(b_{t+1}^{(q,a)};|; b^{meet}_t(G)\right).
+]
+Interpretation: choose questions whose expected one-step posterior is pulled toward the family of meeting points induced by plausible terminal hypotheses, thereby discouraging “sharpening in the wrong basin.”
+8.5 Optional discriminativeness and falsification terms (still non-oracle)
+To further avoid “generic” questions:
+
+Channel discriminativeness among plausible hypotheses
+[
+S_{\text{disc}}(q)=\min_{G_i\neq G_j\in \mathcal{H}t}
+D{\mathrm{JS}}!\left(Q_q(\cdot\mid G_i),Q_q(\cdot\mid G_j)\right).
+]
+Falsification pressure against the current MAP
+[
+\hat G=\arg\max_T b_t(T),\quad
+S_{\text{fals}}(q)=
+\mathbb{E}{a}
+\Big[\max{0,\log b_t(\hat G)-\log b{t+1}^{(q,a)}(\hat G)}\Big].
+]
+This rewards questions capable of disconfirming the current dominant hypothesis, without rewarding unstructured “surprise noise.”
+8.6 Unified decision rule with gating
+A practical selection rule:
+[
+q_t=\arg\max_q
+\Big(
+S_{\text{TCP}}(q)+\gamma S_{\text{disc}}(q)+\rho S_{\text{fals}}(q)
+\Big)\cdot g_{\text{RIRI}}(q)\cdot g_{\text{IHM}}(q)\cdot g_{\text{irr}}(q),
+]
+where (g_{\text{irr}}(q)) can down-weight predicted irrelevance (e.g., via (\hat\pi(\mathsf{R}))).
+9. Consistency with I-Projection Solvers (Implementation Note)
+The theoretical update is “update (\to) project.” Numerically, projection can be solved by minimizing:
+[
+\eta_t=\arg\min_\eta \big[\psi(\eta)-\langle\eta,\mathbb{E}_{\bar b_t}[c]\rangle\big].
+]
+A natural-gradient iteration (or quasi-Newton) is a solver for the I-projection, ensuring algorithmic consistency between theory and code.
+10. Training Protocol: Phase-0 Validation (\rightarrow) DPO Bandit Training
+10.1 Phase-0 (no training): validate scoring alignment
+For each turn:
+
+Generate (N) candidate questions (q^{(1)},\dots,q^{(N)}).
+For each candidate, compute (S_{\text{TCP}}(q^{(i)})) (and optional terms) via forward predictive updates and meeting-point potentials.
+Execute (q_t=\arg\max_i S_{\text{total}}(q^{(i)})), observe judge answer, update belief, continue.
+Critical validation metric: evaluate within-turn candidate ranking consistency rather than correlating only executed actions. Recommended:
+
+Spearman correlation between proxy score and oracle progress across candidates within each turn.
+Pairwise ranking accuracy / AUC within each turn.
+Top-k hit rate: whether the candidate with best oracle progress lies in proxy top-k.
+10.2 Phase-1: DPO / preference learning for the question generator
+Collect per-turn candidate sets with proxy scores:
+[
+{(q^{(i)}, S_{\text{total}}(q^{(i)}))}{i=1}^N.
+]
+Define preferred (q^+) (top-k) and dispreferred (q^-) (bottom-k), train with DPO to shift (\pi\theta) toward higher scores. This avoids long-horizon RL instability while leveraging the dense decision signal produced by TCP.
+10.3 Phase-2: incorporate IHM more strongly (optional)
+After TCP stabilizes, integrate IHM as:
+
+gating (multiplicative),
+temperature control (\omega_t=\omega(\mathrm{IHM}_t,\max(\mathrm{RIRI}_t,0))),
+or a regularizer in the training objective.
+10.4 Phase-3 (optional): learned blue critic (hindsight at training, non-oracle at test)
+A stronger “blue team” can be learned as a cost-to-go predictor (Q_\psi(x_t,q)) trained using training-time rollouts and terminal outcomes. Deployment remains non-oracle since (Q_\psi) consumes only (x_t) and (q).
+11. Experimental Design (Minimal Yet ICML-Extensible)
+11.1 Environment
+(K \le 200) diseases, grouped by departments.
+Independent judge LLM (or distilled channel model) outputs (Q_q(a\mid T)) and/or (\hat\pi_t).
+(\epsilon_Q) smoothing enforced.
+11.2 Primary metrics
+Top-1 / top-k final accuracy.
+Turns-to-threshold: min (t) s.t. (b_t(T^*)>\tau).
+Belief potential curves (training only): (\Phi(\eta_t)).
+Irrelevance rate: (\hat\pi_t(\mathsf{R})).
+Redundancy statistics: (\mathrm{RIRI}_t) distribution.
+11.3 Mechanism-alignment metrics
+Candidate-ranking alignment (proxy vs oracle) within turns.
+“Wrong sharpening” detector: entropy decreases while (b_t(T^*)) decreases (training episodes).
+Step-size control: relation between evidence amplitude and (D_{\mathrm{KL}}(b_{t+1}|b_t)).
+11.4 Ablations (minimum set)
+TCP removed (\Rightarrow) baseline proxy (entropy/KL-step).
+TCP only vs TCP + discriminativeness vs TCP + falsification.
+RIRI: unclipped vs clipped (\max(\cdot,0)).
+IHM on/off.
+Channel robustness: strong judge vs distilled judge; (\epsilon_Q) sensitivity.
+12. What Can Be Reused vs. Removed (Engineering Summary)
+Reuse directly
+Semantic exponential family (\mathcal{S}_c), Fisher geometry.
+Four-way channel (Q), smoothing (\epsilon_Q).
+Soft evidence (L_t(T)) via geometric mean.
+Tempered update and I-projection solver.
+Candidate generation + parallel evaluation bandit loop.
+Modify
+RIRI gating must avoid rewarding negative overlap: penalize only (\max(\mathrm{RIRI},0)).
+IHM best introduced after TCP stabilizes, as gating/regularization.
+Remove from online decision (keep for training analysis only)
+Any score requiring (T^*) (oracle potential/progress) at inference time.
+“proxy correlation” computed only on executed actions (statistically misleading).
+13. Limitations and Open Issues
+TCP depends on the fidelity and calibration of (Q_q(a\mid T)). Poor channel modeling can still degrade performance; however TCP is typically less brittle than pure entropy-reduction heuristics because it enforces directional meeting constraints.
+Computing (b_{t+1}^{(q,a)}) for all (a) and candidates (q) can be expensive. Practical acceleration includes: restricting to top-M hypotheses, low-rank approximations of (G(\eta)), caching (Q) features, and early-stopped projection iterations.
+The choice of (\alpha) (meeting clamp) and (M) (goal set size) controls exploration vs exploitation; these should be tuned via validation and reported.
+14. Algorithm Sketch (Deployable TCP, H=1)
+Inputs: current belief (b_t=b_{\eta_t}), candidate questions ({q^{(i)}}_{i=1}^N), channel (Q), parameters (\alpha,\varepsilon,M).
+Goal set: (\mathcal{H}_t =) top-(M) diseases under (b_t), weights (w_t\propto b_t) on (\mathcal{H}_t).
+For each (G\in\mathcal{H}_t): compute (b_G^{goal}=\Pi^I(p_G^\varepsilon)), meeting point (b_t^{meet}(G)).
+For each candidate (q):
+compute (p(a\mid q,b_t)=\sum_T b_t(T)Q_q(a\mid T)),
+for each (a\in\mathcal{A}): compute projected posterior (b_{t+1}^{(q,a)}),
+compute (S_{\text{TCP}}(q)) and optional terms, multiply by clipped RIRI/IHM gates.
+Select: (q_t=\arg\max_q S_{\text{total}}(q)).
+Execute: ask (q_t), observe answer, update belief with actual evidence, proceed.

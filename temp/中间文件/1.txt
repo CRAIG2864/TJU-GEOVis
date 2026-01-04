@@ -1,0 +1,267 @@
+Final Draft: Theory Section and Experimental Design
+Goal: Without sacrificing the main information-geometry thread (Fisher–Rao / I-projection / generalized Pythagorean theorem, etc.), unify “four-way answers (Y/N/U/R) + historical negative potential (IHM) + de-duplication (RIRI) + potential-difference credit” into a trainable, verifiable framework, and provide a minimal viable yet ICML-scalable experimental plan.
+1. Problem Setup and Notation
+Disease (or task) set: (\mathcal{T}), with (|\mathcal{T}| = K).
+Each disease (T \in \mathcal{T}) has a pretrained semantic embedding (c(T) \in \mathbb{R}^d). Let (C \in \mathbb{R}^{K \times d}) whose (T)-th row is (c(T)^\top).
+Four-way answer set: (\mathcal{A} = {\mathsf{Y}, \mathsf{N}, \mathsf{U}, \mathsf{R}}) (Yes/No/Ambiguous/Irrelevant).
+At round (t), the state consists of history (h_t) and current belief (b_t) (or parameter (\eta_t)); the questioner outputs a question (q_t).
+The target disease (T^*) is known during training (supervised / simulated environment) and unknown during inference.
+2. BG: Semantically Induced Exponential-Family Manifold and Fisher Geometry
+2.1 Semantically Induced Exponential Family (BG)
+Definition 2.1 (Semantically induced exponential-family manifold)
+Define a log-linear family on the simplex (\Delta^{K-1}):
+[
+b_\eta(T) = \exp\big(\eta^\top c(T) - \psi(\eta)\big), \quad
+\psi(\eta) = \log \sum_{T' \in \mathcal{T}} \exp(\eta^\top c(T')).
+]
+Denote (\mathcal{S}c = { b\eta : \eta \in \mathbb{R}^d }).
+2.2 Identifiability and Minimal Representation (BG → ensures strict convexity for I-projection)
+Theorem 2.1 (Effective dimension and identifiability)
+Let (r = \mathrm{rank}(C)). Take (U \in \mathbb{R}^{d \times r}) as an orthonormal basis of (\mathrm{Row}(C)), and define (\theta = U^\top \eta). Then (b_\eta) depends only on (\theta). If there is no nonzero (\theta) such that (CU\theta = \alpha \mathbf{1}) (i.e., the constant direction cannot be represented by features), then (\theta \mapsto b_\theta) is injective; otherwise there exists a 1D translation equivalence class.
+Note: The purpose here is not to present “classical facts” as contributions, but to provide a minimal representation / strict convexity premise to ensure uniqueness of subsequent I-projections.
+2.3 Fisher–Rao Metric (BG)
+Proposition 2.1 (Fisher information matrix)
+[
+G(\eta) = \nabla^2 \psi(\eta) = \mathrm{Cov}{b\eta}[c(T)].
+]
+In the minimal-representation subspace, (G(\eta)) is positive definite in the regular interior, defining the Fisher–Rao inner product
+[
+\langle u, v \rangle_{G(\eta)} = u^\top G(\eta) v.
+]
+3. Ours: Four-way Channel, Soft-Evidence Pseudo-Likelihood, and Tempered Updates
+3.1 Four-way Answer Channel as the Environment Model (Ours)
+Definition 3.1 (Four-way channel / judge model)
+Given question (q) and disease (T), the environment produces an answer distribution:
+[
+Q_q(a \mid T) \equiv Q(a \mid T, q), \quad a \in \mathcal{A}.
+]
+To preserve Markov structure and simplify implementation, history (h_t) is only used to generate the current question (q_t); once (q_t) is fixed, the answer distribution depends only on ((T, q_t)).
+Assumption 3.1 (Channel lower bound and numerical regularization)
+There exists (\epsilon_Q > 0) such that for all (T, q, a):
+[
+Q_q(a \mid T) \ge \epsilon_Q.
+]
+In practice use (\epsilon)-smoothing:
+[
+Q \leftarrow \frac{\max(Q, \epsilon_Q)}{\sum_{a'} \max(Q(a'), \epsilon_Q)}.
+]
+Purpose: Ensures (\log Q) is bounded; prevents (L_t(T)=0) from collapsing beliefs to the boundary, so I-projection regularity, moment-matching, and subsequent geometric quantities remain usable. Smoothing introduces bias but yields stability and theoretical tractability (bias–stability tradeoff).
+3.2 Soft Labels and Geometric-Mean Soft Evidence (Ours)
+Each round, the environment returns a four-way soft label (\hat\pi_t \in \Delta^3) (a probability vector over Yes/No/U/R). Define the soft evidence factor:
+Definition 3.2 (Geometric-mean soft evidence)
+[
+L_t(T) = \exp\Big(\sum_{a \in \mathcal{A}} \hat\pi_t(a)\log Q_{q_t}(a \mid T)\Big)
+= \prod_{a \in \mathcal{A}} Q_{q_t}(a \mid T)^{\hat\pi_t(a)}.
+]
+Proposition 3.1 (Discriminative principle: KL equivalence)
+For fixed (q_t), maximizing (L_t(T)) is equivalent to minimizing
+[
+D_{\mathrm{KL}}\big(\hat\pi_t ,|, Q_{q_t}(\cdot \mid T)\big),
+]
+because
+[
+D_{\mathrm{KL}}(\hat\pi | Q) = \sum_a \hat\pi(a)\log \frac{\hat\pi(a)}{Q(a)} = \text{const} - \sum_a \hat\pi(a)\log Q(a).
+]
+Thus (L_t(T)) is principled log score / cross-entropy soft evidence, not a heuristic mixture.
+Minimal generative semantics (Ours, 2–3 sentences)
+(\hat\pi_t) can be interpreted as “fractional counts / score counts” summary statistics for a latent discrete answer (a \sim Q_{q_t}(\cdot \mid T)). Under the setting where only (\hat\pi_t) is retained, (\sum_a \hat\pi_t(a)\log Q(a \mid T, q)) is the pseudo log-likelihood of that summary under a proper scoring rule. (\omega_t) corresponds to a tempered mechanism controlling “evidence credibility/temperature.”
+3.3 Tempered Update and Projection (Ours + BG bridge)
+Definition 3.3 (Tempered Bayes update)
+Given previous belief (b_{t-1}) and evidence (L_t), define the unconstrained update:
+[
+\bar b_t(T) \propto b_{t-1}(T), L_t(T)^{\omega_t}, \quad \omega_t \ge 0.
+]
+When (\omega_t \ne 1), this is a power posterior / tempered likelihood, a modeling choice (to control evidence strength and couple with repetition penalties).
+Then project (\bar b_t) back to (\mathcal{S}_c):
+4. BG (Core Tool): I-Projection, Moment Matching, and Generalized Pythagorean Theorem
+4.1 Existence/uniqueness and moment-matching characterization of I-projection (BG, necessary but compressed)
+Theorem 4.1 (I-projection: existence/uniqueness and moment matching)
+Under Assumption 3.1 ensuring interior conditions ((\bar b_t(T)>0)), define
+[
+b_t = \arg\min_{b \in \mathcal{S}c} D{\mathrm{KL}}(\bar b_t | b).
+]
+In the minimal representation, this minimizer exists and is unique, and satisfies moment matching:
+[
+\mathbb{E}{b_t}[c(T)] = \mathbb{E}{\bar b_t}[c(T)].
+]
+Proof sketch
+Write (b \in \mathcal{S}c) as (b\eta). Then
+[
+D_{\mathrm{KL}}(\bar b | b_\eta) = \psi(\eta) - \langle \eta, \mathbb{E}_{\bar b}[c]\rangle + \text{const}.
+]
+In the minimal representation, (\psi) is strictly convex, so the objective is strictly convex and has a unique minimizer; first-order optimality yields moment matching.
+4.2 Generalized Pythagorean decomposition (BG)
+Theorem 4.2 (Generalized Pythagorean theorem)
+Let (b_t) be the I-projection of (\bar b_t) onto (\mathcal{S}c). Then for any (b \in \mathcal{S}c):
+[
+D{\mathrm{KL}}(\bar b_t | b) = D{\mathrm{KL}}(\bar b_t | b_t) + D_{\mathrm{KL}}(b_t | b).
+]
+Interpretation: This is a classical result from the e-flat structure of exponential families and dual affine orthogonality; in the paper it can be cited as BG.
+5. Ours: Potential, Credit Assignment, and Step-Size Control for “No Penalty for Ambiguity”
+5.1 Potential function and per-step progress (Ours)
+During training the target disease (T^) is known. To avoid degeneration to a Dirac boundary, use a smoothed target:
+[
+p^{\varepsilon} = (1-\varepsilon)\delta_{T^*} + \varepsilon u,\quad \varepsilon \in (0,1).
+]
+Definition 5.1 (Potential)
+[
+\Phi(\eta) = D_{\mathrm{KL}}(p^{\varepsilon} | b_\eta)
+\approx -\log b_\eta(T^) + \text{const}.
+]
+Definition 5.2 (Per-step progress / credit)
+[
+r^{\mathrm{prog}}t = \Phi(\eta_t) - \Phi(\eta{t+1}).
+]
+Proposition 5.1 (Telescoping decomposition: exact additivity of trajectory-level credit)
+[
+\sum_{t=0}^{n-1} r^{\mathrm{prog}}_t = \Phi(\eta_0) - \Phi(\eta_n).
+]
+Meaning: Credit assignment does not require TD/MC attribution; which step “caused success” can be measured directly by potential drop. This quantity does not depend on “whether you follow a geodesic” and does not require explicit geodesic computation.
+5.2 Weakly discriminative soft evidence ⇒ small KL step (Ours supporting theory)
+To justify “no need to penalize ambiguity,” we do not treat (\mathsf{U}) as a label that must be punished. The key claim is: when evidence is weakly discriminative across diseases, the update step is naturally small.
+Proposition 5.2 (Upper bound on KL step size controlled by evidence amplitude)
+Define the log-evidence amplitude
+[
+\Delta_t = \sup_T \log L_t(T) - \inf_T \log L_t(T).
+]
+Then the tempered update satisfies
+[
+D_{\mathrm{KL}}(\bar b_t | b_{t-1}) \le \omega_t, \Delta_t.
+]
+After projection, (b_t) still preserves a “controlled step size” of the same order (projection will not amplify it uncontrollably).
+Proof sketch
+Since (\bar b_t(T) \propto b_{t-1}(T)\exp(\omega_t \log L_t(T))), the log normalization constant lies between ([\inf \omega_t \log L, \sup \omega_t \log L]), hence (\log(\bar b_t/b_{t-1})) is bounded; plug into the KL definition.
+Key narrative: small (\Delta_t) is not equivalent to “the label is (\mathsf{U})”; it means “the channel distribution has weak discriminability across (T).” (\mathsf{U}) is merely a common source of this situation.
+6. Ours: De-duplication and Historical Negative Potential (RIRI and IHM)
+6.1 RIRI: directional overlap under Fisher geometry (Ours)
+Let the parameter update vector be (v_t = \eta_{t+1} - \eta_t).
+Definition 6.1 (Fisher–RIRI)
+[
+\mathrm{RIRI}t =
+\frac{\langle v{t-1}, v_t\rangle_{G(\eta_{t-1})}}
+{|v_{t-1}|{G(\eta{t-1})},|v_t|{G(\eta{t-1})}}.
+]
+Second-order anchor (Ours, minimal theoretical support)
+For small step sizes, single-step KL admits the Fisher quadratic approximation:
+[
+D_{\mathrm{KL}}(b_{\eta+v}|b_\eta) \approx \tfrac12 |v|{G(\eta)}^2.
+]
+The “information-direction overlap” of two adjacent steps is captured by the inner-product term (\langle v{t-1}, v_t\rangle_G); RIRI is the normalized correlation coefficient. Using (G(\eta_{t-1})) fixes comparisons in the same inner-product space.
+6.2 IHM: a potential functional for historical negation (Ours)
+Definition 6.2 (IHM potential)
+Let (V_t:\mathcal{T}\to\mathbb{R}_{\ge0}) denote a potential field accumulated from historical negation / negative feedback. Then
+[
+\mathrm{IHM}t(b) = \mathbb{E}{T\sim b}[V_t(T)].
+]
+Interpretation: IHM lifts “hard exclusion of negated regions” into a differentiable energy term, which can be used as (i) reward gating, (ii) temperature (\omega_t) scheduling, or (iii) a regularizer in the training objective—thereby avoiding repeated wandering in directions already negated by history.
+6.3 Final per-step score (Ours)
+Definition 6.3 (Final per-step score)
+[
+r_t
+= r^{\mathrm{prog}}_t \cdot (1-\mathrm{RIRI}_t)\cdot (1-\hat\pi_t(\mathsf{R}))
+\quad(\text{optionally with IHM: } \times \exp(-\lambda, \mathrm{IHM}t(b{t+1}))).
+]
+(r^{\mathrm{prog}}): true progress toward the target (low variance, additive).
+((1-\mathrm{RIRI})): de-duplication (suppress if overlap with previous direction is large).
+((1-\hat\pi(\mathsf{R}))): de-irrelevance (irrelevant answers gate/suppress directly).
+IHM: explicit penalty for entering regions with high historical negative potential.
+7. Implementation Consistency: Relation Between I-Projection and Natural-Gradient Iteration (Must be explicit)
+7.1 Key positioning (Ours, to avoid “two inconsistent algorithms”)
+Theoretical definition: each round first obtains (\bar b_t), then I-project to get (b_t = b_{\eta_t}).
+Numerical implementation (recommended framing): the natural-gradient iteration in form 3.7 is a numerical solver for the I-projection. Specifically, projection is equivalent to solving:
+[
+\eta_t = \arg\min_\eta \big[\psi(\eta) - \langle \eta, \mathbb{E}{\bar b_t}[c]\rangle\big],
+]
+via (approximate) natural-gradient updates
+[
+\eta \leftarrow \eta - \lambda, \widetilde G(\eta)^{-1}\big(\nabla\psi(\eta) - \mathbb{E}{\bar b_t}[c]\big),
+]
+iterating until the moment-matching residual is sufficiently small.
+This ensures the paper’s “update then project” definition is fully consistent with the engineering practice of iterating in (\eta)-space to approximate the projection.
+8. Experimental Design (No enumeration of a question bank; free generation + geometric scoring)
+8.1 Experimental goals and core questions
+Experiments must answer three categories:
+
+Is the geometric engine effective? Under free questioning, can we systematically reduce potential (\Phi) and improve final diagnostic accuracy?
+Are de-duplication / de-irrelevance necessary? Do RIRI gating, irrelevance gating, and IHM potential yield significant gains?
+Do we need trajectory RL? Is bandit (per-step reward / preference learning) sufficient, or does trajectory RL add extra benefits?
+8.2 Data and environment construction
+Disease set: start with all diseases from the 3 departments you mentioned, for initial experiments (moderate scale and medically aligned). You also said currently (K \le 200) is manageable.
+Each episode: randomly sample a target disease (T^*).
+Environment answers: use an independent judge LLM (or a distilled model) to implement (Q(a\mid T,q)) and the soft label (\hat\pi). Force output of four-way probabilities and apply (\epsilon_Q)-smoothing.
+Initial belief: (\eta_0 = 0) (uniform), or add a prior bias to simulate real distributions.
+8.3 Inference procedure (online decision as a “bandit structure”)
+Each round (t):
+
+Candidate generation (free-form, not a template bank)
+The Guesser (Qwen 4B Thinking) generates (N) candidate questions under current state (x_t=(h_t,b_t)):
+[
+q_t^{(1)},\dots,q_t^{(N)} \sim \pi_\theta(\cdot \mid x_t).
+]
+Parallel geometric evaluation (for each candidate, run “update → project → potential diff → gating”)
+Judge provides (\hat\pi_t^{(i)}) and (Q_{q_t^{(i)}}(\cdot\mid T));
+Compute (L_t^{(i)}(T));
+Obtain (\bar b_{t+1}^{(i)}), project to (b_{t+1}^{(i)});
+Compute (\Phi_t) and (\Phi_{t+1}^{(i)}), yielding (r^{\mathrm{prog},(i)}_t);
+Compute (\mathrm{RIRI}^{(i)}_t), (\hat\pi^{(i)}(\mathsf{R})), optional IHM, yielding (r_t^{(i)}).
+Select and execute
+[
+q_t = \arg\max_i r_t^{(i)}.
+]
+Write the executed real answer and updated (b_{t+1}) into history.
+This is a standard contextual bandit: at state (x_t) choose an action (q_t) and immediately obtain a computable return (r_t). No need to enumerate thousands of questions in a library.
+8.4 Training pipeline: minimal path from verification to training
+Phase 0: Pure inference verification (no training)
+Fix (\pi_\theta) (initial model), run complete episodes using the bandit selection rule above.
+Record: potential curve (\Phi(\eta_t)), final top-1/top-k diagnosis, repetition rate, irrelevance rate, average number of rounds.
+Purpose: verify that (r_t) aligns with “good questions”; otherwise training will only learn noise.
+Phase 1: DPO (recommended) or weighted preference learning (train the Guesser)
+Data collection: per round save the candidate set and scores ((q_t^{(i)}, r_t^{(i)})). Construct preference pairs:
+
+(q^+): top-1 or top-k (high (r))
+(q^-): bottom-1 or bottom-k (low (r))
+Objective: use DPO to shift the policy toward high-(r) questions.
+Advantages: stable, no value function, no long-horizon trajectory credit assignment needed.
+Phase 2: Put IHM into the objective (decide whether IHM “contributes”)
+Three minimal implementations (do at least one and ablate):
+
+Gating: (r_t \leftarrow r_t \cdot \exp(-\lambda,\mathrm{IHM}_t))
+Temperature scheduling: (\omega_t = \omega(\mathrm{IHM}_t, \mathrm{RIRI}_t))
+Regularization: maximize (\mathbb{E}[r_t] - \lambda \mathbb{E}[\mathrm{IHM}_t])
+Phase 3 (optional): enable trajectory RL only if needed
+Only if you find substantial long-term dependencies that “per-step potential differences cannot explain”:
+
+Add a terminal bonus (success/failure) on top of per-step (r_t), and run PPO/GRPO using potential differences for attribution or directly as dense rewards.
+Must compare: whether DPO/bandit is already sufficient.
+8.5 Metrics (must cover whether mechanisms truly work)
+Primary metrics (must-have)
+Final diagnostic accuracy: top-1, top-k (e.g., (k=3/5)).
+Average rounds to reach a threshold: number of rounds until (b_t(T^*) > \tau) (e.g., (\tau=0.7/0.8)).
+Potential decrease curve: mean trajectory and variance of (\Phi(\eta_t)).
+Irrelevance rate: mean / cumulative proportion of (\hat\pi_t(\mathsf{R})).
+Repetition: distribution of (\mathrm{RIRI}_t) and statistics of “repeat-question events.”
+Mechanism-alignment metrics (strongly recommended)
+Per-step credit decomposition: rank (r^{\mathrm{prog}}_t) within each trajectory to verify interpretability of “key steps.”
+Step-size control verification: correlation between (\Delta_t) and (D_{\mathrm{KL}}(b_{t+1}|b_t)); in high-(\mathsf{U}) but low-discriminability conditions, does step size naturally stay small?
+IHM trajectory: does (\mathrm{IHM}_t(b_t)) decrease with training; does it reduce “stepping into historically negated regions”?
+8.6 Ablations and baselines (minimal ICML set)
+No RIRI: remove ((1-\mathrm{RIRI})).
+No irrelevance gating: remove ((1-\hat\pi(\mathsf{R}))).
+No IHM: do not use historical negative potential.
+No potential difference: replace with the original
+[
+r_{\mathrm{eff}} = D_{\mathrm{KL}}(b_{t+1}|b_t)\cdot (1-\mathrm{RIRI})\cdot (1-\hat\pi(\mathsf{R})),
+]
+and compare whether it tends to “take large steps without approaching the target.”
+Multiplicative vs additive gating: multiplicative gating vs additive combination vs softmin (do at least 1–2 alternatives).
+Channel implementation alternatives (if needed): strong judge vs distilled channel; sensitivity to different (\epsilon_Q).
+8.7 Training cost and feasibility (your main concern: “don’t build a huge question bank”)
+No need to enumerate a question library. Each round only generates (N) candidates (e.g., (N=8,16,32)) and evaluates them in parallel.
+With (K \le 200), update and projection costs are controllable (sampling / low-rank can further reduce).
+Training data comes from online sampling: each (T)-round trajectory yields (T\times N) scored candidates, naturally fitting DPO.
+9. Conclusion: Minimal closed loop and upgrade path
+Run Phase 0 first: free generation + parallel candidates + geometric scoring to select the best; verify potential decreases and accuracy improves. This directly tests whether the theory works.
+Then Phase 1 (DPO): use (r_t) to build preference pairs and train the question-asking policy, no trajectory RL required.
+Turn IHM into a mechanism: incorporate it via at least one method (objective/gating) and prove necessity via ablation.
+Enable trajectory RL only if necessary: if there are clear cases where potential does not decrease short-term but is crucial long-term, then add terminal rewards and RL.
+This design strictly centers on your main contributions: four-way soft-feedback channel, geometric-mean pseudo-likelihood, I-projection and Fisher geometry, potential-difference credit, de-duplication, and historical negative potentialization. It also avoids the infeasible path of building a massive question bank, and stabilizes training around contextual bandit / DPO.
