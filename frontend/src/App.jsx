@@ -1,76 +1,111 @@
-/**
- * CurvaVis - 信息几何降维可视分析系统
- * 主应用组件
- */
+import React, { useState, useEffect, useMemo } from 'react';
+import * as d3 from 'd3';
+import axios from 'axios';
 
-import React from 'react';
-import EmbeddingView from './components/EmbeddingView';
-import HeatmapView from './components/HeatmapView';
-import LineChartView from './components/LineChartView';
-import ParamsPanel from './components/ParamsPanel';
-import useStore from './store/globalState';
+// Components
+import ScatterPlot from './components/ScatterPlot';
+import ParallelCoords from './components/ParallelCoords';
+import DetailPanel from './components/DetailPanel';
+import ImageGrid from './components/ImageGrid';
 
 function App() {
-  const error = useStore((state) => state.error);
-  const currentDataset = useStore((state) => state.currentDataset);
-  const embedding = useStore((state) => state.embedding);
+  const [rawData, setRawData] = useState([]);
+  const [selectedIds, setSelectedIds] = useState(new Set());
+  const [isLoading, setIsLoading] = useState(true);
+  
+  // 类别的颜色映射
+  const colorScale = useMemo(() => d3.scaleOrdinal(d3.schemeTableau10), []);
+
+  // Fetch Data on Mount
+  useEffect(() => {
+    // 连接到刚才我们建立的 server.js (8000端口)
+    axios.get('http://localhost:8000/api/data')
+         .then(res => {
+             setRawData(res.data.points);
+             setIsLoading(false);
+         })
+         .catch(err => {
+             console.error("Failed to load data", err);
+             setIsLoading(false);
+         });
+  }, []);
+
+  // 16维特征的索引数组 [0..15]
+  const dimensions = Array.from({length: 16}, (_, i) => i);
 
   return (
-    <div className="app-container">
-      {/* 头部 */}
-      <header className="app-header">
-        <div>
-          <h1>🌀 CurvaVis</h1>
-          <div className="subtitle">信息几何引导的高维数据可视分析系统</div>
-        </div>
-        <div className="status-bar">
-          <div className="status-item">
-            <span 
-              className={`status-dot ${currentDataset ? 'connected' : 'disconnected'}`}
-            ></span>
-            <span>{currentDataset ? `已加载: ${currentDataset}` : '未加载数据'}</span>
+    <div className="dashboard-grid">
+      {/* 1. 顶部栏 */}
+      <header className="header">
+          <div style={{ display:'flex', alignItems:'center', gap:'10px' }}>
+              <div style={{ width:'24px', height:'24px', background:'var(--accent)', borderRadius:'4px' }}></div>
+              <h1>High-Dim Explorer: Fashion-MNIST Topology</h1>
           </div>
-          {embedding.length > 0 && (
-            <div className="status-item">
-              ✓ 嵌入完成
-            </div>
-          )}
-        </div>
+          <div style={{ fontSize:'12px', color:'#666' }}>
+              {isLoading ? 'Connecting to Analysis Engine...' : `${rawData.length} Samples Loaded`}
+          </div>
       </header>
 
-      {/* 全局错误提示 */}
-      {error && (
-        <div style={{
-          gridColumn: '1 / -1',
-          background: '#ffebee',
-          color: '#c62828',
-          padding: '12px 16px',
-          borderRadius: '8px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px'
-        }}>
-          <span>⚠️</span>
-          <span>{error}</span>
-          <span style={{ marginLeft: 'auto', fontSize: '0.8rem', color: '#999' }}>
-            请检查后端服务是否启动 (localhost:8000)
-          </span>
-        </div>
-      )}
+      {/* 2. 内容区 (CSS Grid) */}
+      <div className="content-area">
+          
+          {/* 左侧：主大屏 (Embedding) */}
+          <div className="panel" style={{ gridRow: 'span 2' }}>
+              <div className="panel-header">
+                  <span>Projection (UMAP)</span>
+                  <button className="btn-icon" onClick={() => setSelectedIds(new Set())}>Reset</button>
+              </div>
+              <div className="panel-body">
+                  {isLoading && <div className="loading">Loading Visualization...</div>}
+                  <ScatterPlot 
+                      data={rawData} 
+                      selectedIds={selectedIds} 
+                      onSelectionChange={setSelectedIds}
+                      colorScale={colorScale}
+                  />
+              </div>
+          </div>
 
-      {/* 视图A：主嵌入散点图 - 左侧大区域 */}
-      <EmbeddingView width={550} height={500} />
+          {/* 右侧列容器 */}
+          <div className="panel-container">
+              
+              {/* 右上：平行坐标 (特征对比) */}
+              <div className="panel" style={{ flex: '0 0 40%' }}>
+                  <div className="panel-header">Feature Signature (Select to Inspect)</div>
+                  <div className="panel-body">
+                      <ParallelCoords 
+                          data={rawData} 
+                          selectedIds={selectedIds} 
+                          dimensions={dimensions}
+                          colorScale={colorScale}
+                      />
+                  </div>
+              </div>
 
-      {/* 视图D：参数控制面板 - 右上 */}
-      <ParamsPanel />
+              {/* 右中：图像网格 (Details) */}
+              <div className="panel" style={{ flex: '1' }}>
+                  <div className="panel-header">Raw Data Inspection</div>
+                  <div className="panel-body" style={{ overflowY: 'auto' }}>
+                      <ImageGrid data={rawData} selectedIds={selectedIds} />
+                      {selectedIds.size === 0 && (
+                          <div style={{ padding: 20, textAlign: 'center', color: '#444', fontSize: '12px' }}>
+                              Brush (Box Select) the scatterplot <br/>to view raw images here.
+                          </div>
+                      )}
+                  </div>
+              </div>
+              
+              {/* 右下：统计面板 */}
+              <div className="panel" style={{ flex: '0 0 30%' }}>
+                  <div className="panel-header">Cohort Statistics</div>
+                  <div className="panel-body">
+                      <DetailPanel data={rawData} selectedIds={selectedIds} />
+                  </div>
+              </div>
 
-      {/* 视图C：收敛曲线 - 右中 */}
-      <LineChartView width={400} height={220} />
+          </div>
 
-      {/* 视图B：热力图 - 可选显示 */}
-      {embedding.length > 0 && embedding.length <= 500 && (
-        <HeatmapView width={350} height={350} />
-      )}
+      </div>
     </div>
   );
 }
